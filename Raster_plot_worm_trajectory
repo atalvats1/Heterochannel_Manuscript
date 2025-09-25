@@ -1,0 +1,64 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+import os
+# prompt: mount drive
+
+from google.colab import drive
+drive.mount('/content/drive')
+
+# Load the Excel file
+file_path = r"Reversal_trajectories_separated as genotypes-v3.xlsx"
+xls = pd.ExcelFile(file_path)
+
+# Prepare subplots
+sheet_names = xls.sheet_names
+fig, axs = plt.subplots(len(sheet_names), 1, figsize=(15, 2 * len(sheet_names)), sharex=True)  # Reduced height
+axs = [axs] if len(sheet_names) == 1 else axs
+
+# Set aesthetic parameters
+plt.rcParams.update({
+    'font.family': 'Arial', 'axes.titlesize': 16, 'axes.labelsize': 14,
+    'xtick.labelsize': 12, 'ytick.labelsize': 12, 'lines.linewidth': 0.8,
+    'axes.grid': False, 'axes.edgecolor': 'gray', 'axes.linewidth': 0.5,
+    'xtick.major.width': 0.5, 'ytick.major.width': 0.5,
+})
+
+# Define color
+dark_turquoise = '#008B8B'
+
+# Plot each genotype
+for i, sheet in enumerate(sheet_names):
+    df = pd.read_excel(xls, sheet_name=sheet)
+    time = df.iloc[:, 0].values
+    data = df.drop(columns=df.columns[0])
+    ax = axs[i]
+
+    for j, column in enumerate(data.columns):
+        reversal_times = time[data[column].values == 1]
+        ax.vlines(reversal_times, j + 0.5, j + 1.5, color=dark_turquoise)
+
+    ax.invert_yaxis()
+    ax.set_yticks(np.arange(1, data.shape[1] + 1, 2))
+    ax.set_ylabel(sheet, fontsize=14, color='gray')
+    ax.set_ylim(0.5, data.shape[1] + 0.5)
+
+    # Set x-ticks at 15s intervals and limit x-axis to 180s
+    ax.set_xticks(np.arange(0, 181, 15))  # Ensure last tick is at 180
+    ax.set_xlim(0, 180)  # End x-axis at 180s
+    ax.tick_params(axis='x', labelsize=12, length=4, width=0.5)
+
+    # Disable gridlines completely
+    ax.grid(False)
+    # Remove minor ticks if any are present
+    ax.set_xticks(np.arange(0, 181, 15))  # Explicitly define the major ticks again
+    ax.set_yticks([])  # Optionally, remove y-ticks for cleaner appearance
+
+# Final X-label and layout
+axs[-1].set_xlabel('Time (s)', fontsize=14, color='gray')
+fig.suptitle('Raster Plot of Reversal Trajectories by Genotype', fontsize=18, weight='bold', color='gray')
+plt.tight_layout(rect=[0, 0, 1, 0.96], h_pad=0.5)  # Reduced vertical spacing (h_pad controls the space)
+
+# Specify the output path for the PDF
+#plt.savefig(r"Reversal_trajectories_separated as genotypes-v3.svg")
+plt.show()
