@@ -1,0 +1,69 @@
+!pip install statannotations
+import pandas as pd
+import numpy as np
+from scipy import stats
+import matplotlib.pyplot as plt
+import seaborn as sns
+import matplotlib
+import rpy2.robjects as robjects
+from rpy2.robjects import r
+from rpy2.robjects import numpy2ri
+from statsmodels.stats.multitest import multipletests
+from statannotations.Annotator import Annotator
+plt.rcParams['svg.fonttype'] = 'none'
+from matplotlib.ticker import MultipleLocator
+
+
+df= pd.read_excel(data_file)
+data = df[df.columns].melt(var_name='Genotype', value_name='No. of Puncta').dropna()
+data_gr = data.groupby(['Genotype', 'No. of Puncta']).size().reset_index(name='Neurons')
+data_counts = data_gr.pivot(index='No. of Puncta', columns='Genotype', values='Neurons').fillna(0)
+
+column_names = df.columns.tolist()
+first_column = column_names[0]
+pairs = [(first_column, col) for col in column_names[1:]]
+tables = [np.array(data_counts[[col1, col2]]) for col1, col2 in pairs]
+
+# computing p-values using Fisher-Freeman-Halton exact test
+numpy2ri.activate()
+p_values = []
+for table_np in tables:
+    result = r['fisher.test'](table_np)
+    p_val = result.rx2("p.value")[0]  # Extract the p-value
+    p_values.append(p_val)
+
+print("p-values:", p_values)
+
+# FDR correction (Benjamini-Hochberg) for multiple tests
+rejected, corrected_pvals, _, _ = multipletests(p_values, alpha=0.05, method='fdr_bh')
+
+print("Corrected p-values:", corrected_pvals)
+print("Significant results:", rejected)
+# --- Dynamic spacing arguments ---
+num_genotypes = data['Genotype'].nunique()
+base_width_per_violin = 1.3 # Adjust this value (e.g., 0.6 to 1.2) as needed
+fig_width = num_genotypes * base_width_per_violin
+plt.figure(figsize=(fig_width, 6)) # Set figure size dynamically
+
+ax = sns.violinplot(data=data, y='No. of Puncta', x='Genotype',
+                    linewidth=0, color='lightsteelblue', width=0.9)  # smaller width = thinner violins
+ax = sns.swarmplot(data=data, y='No. of Puncta', x='Genotype',
+                   s=2, color='k')
+
+# Significance annotations
+column_names = df.columns.tolist()
+first_column = column_names[0]
+pairs = [(first_column, col) for col in column_names[1:]]
+
+annotator = Annotator(ax, pairs, data=data, x='Genotype', y='No. of Puncta')
+annotator.configure(test=None, text_format='star', loc='outside', verbose=1)
+annotator.set_pvalues_and_annotate(pvalues=corrected_pvals)
+
+ax.set_ylim(-0.2, max(data_counts.index)+1)
+ax.yaxis.set_major_locator(MultipleLocator(1))
+
+# Offset axes slightly
+sns.despine(offset=5)  # 5 points away from the data
+ax.spines['left'].set_position(('outward', 5))
+ax.spines['bottom'].set_position(('outward', 5))
+plt.show()
